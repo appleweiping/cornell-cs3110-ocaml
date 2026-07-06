@@ -1,0 +1,43 @@
+{
+  "rooms": [
+    {
+      "id": "ho plaza",
+      "description": "You are on Ho Plaza. Cornell Health is to the southwest. The chimes are playing a concert in the clock tower.",
+      "exits": [
+        { "name": "southwest", "room_id": "health" },
+        { "name": "south", "room_id": "tower" },
+        { "name": "northeast", "room_id": "campus store" }
+      ]
+    },
+    {
+      "id": "health",
+      "description": "You are at Cornell Health. Ho Plaza is to the northeast.",
+      "exits": [
+        { "name": "northeast", "room_id": "ho plaza" }
+      ]
+    },
+    {
+      "id": "tower",
+      "description": "You are at the base of McGraw Tower. You feel dizzy from the chimes. Ho Plaza is to the north.",
+      "exits": [
+        { "name": "north", "room_id": "ho plaza" },
+        { "name": "climb", "room_id": "top of tower" }
+      ]
+    },
+    {
+      "id": "top of tower",
+      "description": "You are at the top of McGraw Tower. The chimesmasters are performing. You can see the entire campus. There is nowhere to go but back down.",
+      "exits": [
+        { "name": "down", "room_id": "tower" }
+      ]
+    },
+    {
+      "id": "campus store",
+      "description": "You are at The Cornell Store. Ho Plaza is back to the southwest.",
+      "exits": [
+        { "name": "southwest", "room_id": "ho plaza" }
+      ]
+    }
+  ],
+  "start_room": "ho plaza"
+}

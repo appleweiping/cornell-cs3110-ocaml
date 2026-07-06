@@ -1,0 +1,10 @@
+{
+  "rooms": [
+    {
+      "id": "the room",
+      "description": "A lonely room. There are no exits. You are trapped forever. Or you could just quit.",
+      "exits": []
+    }
+  ],
+  "start_room": "the room"
+}
