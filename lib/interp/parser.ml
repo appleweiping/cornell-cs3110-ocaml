@@ -12,10 +12,10 @@
       expr    := LET ID = expr IN expr
                | IF expr THEN expr ELSE expr
                | cmp
-      cmp     := add (<= add)?
-      add     := mul (+ mul)*
-      mul     := atom (* atom)*
-      atom    := INT | TRUE | FALSE | ID | ( expr )
+      cmp     := add ('<=' add)?
+      add     := mul ('+' mul)star
+      mul     := atom ('*' atom)star
+      atom    := INT | TRUE | FALSE | ID | '(' expr ')'
     v} *)
 
 open Ast

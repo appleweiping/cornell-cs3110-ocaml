@@ -7,7 +7,7 @@
 type 'a slot = Empty | Deleted | Full of int * 'a
 
 type 'a t = {
-  mutable slots : (int * 'a) slot array;  (* keys are ints for simplicity *)
+  mutable slots : 'a slot array;  (* keys are ints for simplicity *)
   mutable size : int;         (* number of Full slots *)
   mutable used : int;         (* Full + Deleted, drives resizing *)
 }
