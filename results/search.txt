@@ -1,0 +1,9 @@
+Search engine demo (dune exec bin/search_demo.exe)
+
+Search engine demo — inverted index over 5 documents
+
+AND [functional]                         -> data.txt, intro.txt
+AND [functional; programming]            -> data.txt, intro.txt
+AND [ocaml] NOT [mutable]                -> intro.txt, modules.txt
+OR [interpreter; functors]               -> interp.txt, modules.txt
+AND [nonexistent]                        -> (no matches)

@@ -1,0 +1,12 @@
+SimPL interpreter demo (dune exec bin/simpl.exe)
+
+SimPL interpreter — demo programs:
+  (source)                                       : type = value
+  1 + 2 * 3                                     : int  = 7
+  (1 + 2) * 3                                   : int  = 9
+  let x = 21 in x + x                           : int  = 42
+  let x = 2 in let y = 3 in x * y + 1           : int  = 7
+  if 3 <= 4 then 100 else 200                   : int  = 100
+  3 <= 3                                        : bool = true
+  let x = 2 in let x = x + 1 in x * 10          : int  = 30
+  if 1 then 2 else 3                            : type error: if guard must be bool
