@@ -6,7 +6,7 @@
 (executable
  (name play)
  (modules play)
- (libraries adventure))
+ (libraries adventure_game))
 
 (executable
  (name search_demo)

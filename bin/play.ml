@@ -8,7 +8,7 @@
     Reads player commands ["go <exit>"] and ["quit"] from standard input and
     walks the world described by the given JSON adventure file. *)
 
-open Adventure
+open Adventure_game
 
 let print_room adv rid =
   print_endline (Adventure.description adv rid);

@@ -1,4 +1,4 @@
 (test
  (name test_cs3110)
- (libraries ounit2 basics data hop modules mut ds interp adventure search
+ (libraries ounit2 basics data hop modules mut ds interp adventure_game search
    concurrency correctness))

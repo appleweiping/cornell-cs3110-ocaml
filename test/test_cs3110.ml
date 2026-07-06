@@ -514,7 +514,9 @@ let concurrency_tests =
            let open Concurrency.Promise in
            let boom = Failure "boom" in
            let p = fail boom >>= fun x -> return (x + 1) in
-           match state p with Rejected (Failure "boom") -> () | _ -> assert_failure "expected rejection" );
+           match state p with
+           | Rejected (Failure msg) when msg = "boom" -> ()
+           | _ -> assert_failure "expected rejection" );
          ( "double resolve raises" >:: fun _ ->
            let open Concurrency.Promise in
            let _, r = make () in
@@ -653,47 +655,47 @@ let adventure_tests =
   >::: [
          (* ---- JSON parser ---- *)
          ( "json parses object/array/string" >:: fun _ ->
-           let open Adventure.Json in
+           let open Adventure_game.Json in
            let j = from_string {|{ "a": [1, "two", true, null], "b": 3 }|} in
            assert_equal (Int 3) (member "b" j);
            match member "a" j with
            | List [ Int 1; String "two"; Bool true; Null ] -> ()
            | _ -> assert_failure "unexpected array parse" );
          ( "json rejects trailing junk" >:: fun _ ->
-           assert_raises (Adventure.Json.Json_error "trailing characters after JSON")
-             (fun () -> ignore (Adventure.Json.from_string "1 2")) );
+           assert_raises (Adventure_game.Json.Json_error "trailing characters after JSON")
+             (fun () -> ignore (Adventure_game.Json.from_string "1 2")) );
          (* ---- adventure queries ---- *)
          ( "start_room / room_ids" >:: fun _ ->
-           let adv = Adventure.from_string ho_plaza_json in
-           assert_equal "ho plaza" (Adventure.start_room adv);
-           assert_equal [ "health"; "ho plaza"; "top"; "tower" ] (Adventure.room_ids adv) );
+           let adv = Adventure_game.Adventure.from_string ho_plaza_json in
+           assert_equal "ho plaza" (Adventure_game.Adventure.start_room adv);
+           assert_equal [ "health"; "ho plaza"; "top"; "tower" ] (Adventure_game.Adventure.room_ids adv) );
          ( "description / exits / next_room" >:: fun _ ->
-           let adv = Adventure.from_string ho_plaza_json in
-           assert_equal "Cornell Health." (Adventure.description adv "health");
-           assert_equal [ "climb"; "north" ] (Adventure.exits adv "tower");
-           assert_equal "top" (Adventure.next_room adv "tower" "climb");
-           assert_equal [ "ho plaza"; "top" ] (Adventure.next_rooms adv "tower") );
+           let adv = Adventure_game.Adventure.from_string ho_plaza_json in
+           assert_equal "Cornell Health." (Adventure_game.Adventure.description adv "health");
+           assert_equal [ "climb"; "north" ] (Adventure_game.Adventure.exits adv "tower");
+           assert_equal "top" (Adventure_game.Adventure.next_room adv "tower" "climb");
+           assert_equal [ "ho plaza"; "top" ] (Adventure_game.Adventure.next_rooms adv "tower") );
          ( "unknown room / exit raise" >:: fun _ ->
-           let adv = Adventure.from_string ho_plaza_json in
-           assert_raises (Adventure.UnknownRoom "nope") (fun () ->
-               ignore (Adventure.description adv "nope"));
-           assert_raises (Adventure.UnknownExit "up") (fun () ->
-               ignore (Adventure.next_room adv "tower" "up")) );
+           let adv = Adventure_game.Adventure.from_string ho_plaza_json in
+           assert_raises (Adventure_game.Adventure.UnknownRoom "nope") (fun () ->
+               ignore (Adventure_game.Adventure.description adv "nope"));
+           assert_raises (Adventure_game.Adventure.UnknownExit "up") (fun () ->
+               ignore (Adventure_game.Adventure.next_room adv "tower" "up")) );
          (* ---- command parsing ---- *)
          ( "command parse go/quit" >:: fun _ ->
-           let open Adventure.Command in
+           let open Adventure_game.Command in
            assert_equal (Go [ "clock"; "tower" ]) (parse "  go   clock   tower ");
            assert_equal Quit (parse "quit") );
          ( "command empty/malformed" >:: fun _ ->
-           let open Adventure.Command in
+           let open Adventure_game.Command in
            assert_raises Empty (fun () -> parse "    ");
            assert_raises Malformed (fun () -> parse "go");
            assert_raises Malformed (fun () -> parse "quit now");
            assert_raises Malformed (fun () -> parse "fly north") );
          (* ---- state: purely functional movement ---- *)
          ( "state init & legal move" >:: fun _ ->
-           let open Adventure in
-           let adv = from_string ho_plaza_json in
+           let open Adventure_game in
+           let adv = Adventure.from_string ho_plaza_json in
            let st = State.init_state adv in
            assert_equal "ho plaza" (State.current_room_id st);
            match State.go "south" adv st with
@@ -704,15 +706,15 @@ let adventure_tests =
                assert_equal "ho plaza" (State.current_room_id st)
            | State.Illegal -> assert_failure "expected a legal move" );
          ( "state illegal move" >:: fun _ ->
-           let open Adventure in
-           let adv = from_string ho_plaza_json in
+           let open Adventure_game in
+           let adv = Adventure.from_string ho_plaza_json in
            let st = State.init_state adv in
            match State.go "climb" adv st with
            | State.Illegal -> ()
            | State.Legal _ -> assert_failure "climb is not an exit of ho plaza" );
          ( "visited dedups on revisit" >:: fun _ ->
-           let open Adventure in
-           let adv = from_string ho_plaza_json in
+           let open Adventure_game in
+           let adv = Adventure.from_string ho_plaza_json in
            let walk st exit =
              match State.go exit adv st with State.Legal s -> s | State.Illegal -> st
            in
