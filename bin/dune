@@ -1,3 +1,14 @@
 (executable
  (name simpl)
+ (modules simpl)
  (libraries interp))
+
+(executable
+ (name play)
+ (modules play)
+ (libraries adventure))
+
+(executable
+ (name search_demo)
+ (modules search_demo)
+ (libraries search))

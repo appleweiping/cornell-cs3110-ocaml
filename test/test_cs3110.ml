@@ -480,11 +480,317 @@ let interp_tests =
            assert_equal (VInt 120) (run e) );
        ]
 
+(* ===================================================================== *)
+(* Chapter 7 — concurrency: promises and monads                          *)
+(* ===================================================================== *)
+
+let concurrency_tests =
+  "concurrency"
+  >::: [
+         (* ---- promises ---- *)
+         ( "return is fulfilled" >:: fun _ ->
+           match Concurrency.Promise.(state (return 42)) with
+           | Fulfilled 42 -> ()
+           | _ -> assert_failure "expected Fulfilled 42" );
+         ( "pending then resolve" >:: fun _ ->
+           let open Concurrency.Promise in
+           let p, r = make () in
+           (match state p with Pending -> () | _ -> assert_failure "should be pending");
+           resolve r 7;
+           match state p with Fulfilled 7 -> () | _ -> assert_failure "should be fulfilled 7" );
+         ( "callback fires on late resolve" >:: fun _ ->
+           let open Concurrency.Promise in
+           let p, r = make () in
+           let result = ref 0 in
+           let _ = map (fun v -> result := v; v) p in
+           assert_equal 0 !result;
+           resolve r 99;
+           assert_equal 99 !result );
+         ( "bind chains" >:: fun _ ->
+           let open Concurrency.Promise in
+           let p = return 10 >>= fun x -> return (x + 1) >>= fun y -> return (y * 2) in
+           match state p with Fulfilled 22 -> () | _ -> assert_failure "expected 22" );
+         ( "bind propagates rejection" >:: fun _ ->
+           let open Concurrency.Promise in
+           let boom = Failure "boom" in
+           let p = fail boom >>= fun x -> return (x + 1) in
+           match state p with Rejected (Failure "boom") -> () | _ -> assert_failure "expected rejection" );
+         ( "double resolve raises" >:: fun _ ->
+           let open Concurrency.Promise in
+           let _, r = make () in
+           resolve r 1;
+           assert_raises Promise_already_resolved (fun () -> resolve r 2) );
+         ( "join collects in order" >:: fun _ ->
+           let open Concurrency.Promise in
+           let p = join [ return 1; return 2; return 3 ] in
+           match state p with Fulfilled [ 1; 2; 3 ] -> () | _ -> assert_failure "expected [1;2;3]" );
+         ( "both pairs results" >:: fun _ ->
+           let open Concurrency.Promise in
+           match state (both (return "a") (return 1)) with
+           | Fulfilled ("a", 1) -> ()
+           | _ -> assert_failure "expected (a,1)" );
+         (* ---- monads ---- *)
+         ( "maybe monad left identity" >:: fun _ ->
+           let open Concurrency.Monad.Maybe in
+           let f x = Some (x + 1) in
+           assert_equal (f 5) (return 5 >>= f) );
+         ( "maybe monad right identity" >:: fun _ ->
+           let open Concurrency.Monad.Maybe in
+           let m = Some 5 in
+           assert_equal m (m >>= return) );
+         ( "maybe division short-circuits" >:: fun _ ->
+           assert_equal (Some 5) (Concurrency.Monad.MaybeOps.chain_div 4 5 1);
+           assert_equal None (Concurrency.Monad.MaybeOps.chain_div 4 0 1) );
+         ( "writer accumulates log" >:: fun _ ->
+           let open Concurrency.Monad.Writer in
+           let m =
+             return 1 >>= fun x ->
+             tell "started" >>= fun () ->
+             return (x + 1) >>= fun y ->
+             tell "done" >>= fun () -> return y
+           in
+           assert_equal (2, [ "started"; "done" ]) (run m) );
+       ]
+
+(* ===================================================================== *)
+(* Chapter 8 — correctness: specs, invariants, equivalent implementations *)
+(* ===================================================================== *)
+
+let correctness_tests =
+  let open Correctness in
+  "correctness"
+  >::: [
+         (* ---- two queues agree (differential testing) ---- *)
+         ( "batched queue preserves invariant & order" >:: fun _ ->
+           let open Queue in
+           (* run the same op sequence through both queues, compare to_list *)
+           let ops =
+             [ `Enq 1; `Enq 2; `Deq; `Enq 3; `Enq 4; `Deq; `Deq; `Enq 5 ]
+           in
+           let run_simple () =
+             List.fold_left
+               (fun q op ->
+                 match op with
+                 | `Enq x -> SimpleQueue.enqueue x q
+                 | `Deq -> ( match SimpleQueue.dequeue q with Some q' -> q' | None -> q))
+               SimpleQueue.empty ops
+           in
+           let run_batched () =
+             List.fold_left
+               (fun q op ->
+                 match op with
+                 | `Enq x -> BatchedQueue.enqueue x q
+                 | `Deq -> ( match BatchedQueue.dequeue q with Some q' -> q' | None -> q))
+               BatchedQueue.empty ops
+           in
+           let sq = run_simple () and bq = run_batched () in
+           assert_bool "rep invariant" (BatchedQueue.check_invariant bq);
+           assert_equal
+             ~printer:(fun l -> String.concat ";" (List.map string_of_int l))
+             (SimpleQueue.to_list sq) (BatchedQueue.to_list bq) );
+         ( "batched queue fifo front" >:: fun _ ->
+           let open Queue in
+           let q = BatchedQueue.(empty |> enqueue 'a' |> enqueue 'b' |> enqueue 'c') in
+           assert_equal (Some 'a') (BatchedQueue.front q);
+           assert_equal 3 (BatchedQueue.size q) );
+         ( "empty queue behaviour" >:: fun _ ->
+           let open Queue in
+           assert_bool "" (SimpleQueue.is_empty SimpleQueue.empty);
+           assert_equal None (BatchedQueue.front BatchedQueue.empty);
+           assert_equal None (BatchedQueue.dequeue BatchedQueue.empty) );
+         (* ---- specification / induction properties ---- *)
+         ( "rev involutive" >:: fun _ ->
+           let l = [ 1; 2; 3; 4; 5 ] in
+           assert_equal l (Spec.rev (Spec.rev l)) );
+         ( "rev distributes over append" >:: fun _ ->
+           let a = [ 1; 2 ] and b = [ 3; 4; 5 ] in
+           assert_equal (Spec.rev (a @ b)) (Spec.rev b @ Spec.rev a) );
+         ( "length additive" >:: fun _ ->
+           let a = [ 1; 2 ] and b = [ 3; 4; 5 ] in
+           assert_equal (Spec.length (a @ b)) (Spec.length a + Spec.length b) );
+         ( "map fusion" >:: fun _ ->
+           let f x = x + 1 and g x = x * 2 in
+           let l = [ 1; 2; 3; 4 ] in
+           assert_equal (Spec.map f (Spec.map g l)) (Spec.map (fun x -> f (g x)) l) );
+         ( "sum additive" >:: fun _ ->
+           let a = [ 1; 2; 3 ] and b = [ 4; 5 ] in
+           assert_equal (Spec.sum (a @ b)) (Spec.sum a + Spec.sum b) );
+         ( "peano add right identity" >:: fun _ ->
+           for n = 0 to 20 do
+             assert_equal n (Spec.add n 0)
+           done );
+         ( "msort sorts and permutes" >:: fun _ ->
+           let l = [ 5; 3; 8; 1; 9; 2; 7; 4; 6; 0; 3; 8 ] in
+           let sorted = Spec.msort compare l in
+           assert_bool "sorted" (Spec.is_sorted compare sorted);
+           (* it is a permutation: same multiset, checked via sorted-equality *)
+           assert_equal (List.sort compare l) sorted );
+       ]
+
+(* ===================================================================== *)
+(* A2 — Adventure game engine (JSON world, command, purely-functional state) *)
+(* ===================================================================== *)
+
+let ho_plaza_json =
+  {|{
+    "rooms": [
+      { "id": "ho plaza", "description": "You are on Ho Plaza.",
+        "exits": [ { "name": "southwest", "room_id": "health" },
+                   { "name": "south", "room_id": "tower" } ] },
+      { "id": "health", "description": "Cornell Health.",
+        "exits": [ { "name": "northeast", "room_id": "ho plaza" } ] },
+      { "id": "tower", "description": "Base of the tower.",
+        "exits": [ { "name": "north", "room_id": "ho plaza" },
+                   { "name": "climb", "room_id": "top" } ] },
+      { "id": "top", "description": "Top of the tower.",
+        "exits": [ { "name": "down", "room_id": "tower" } ] }
+    ],
+    "start_room": "ho plaza"
+  }|}
+
+let adventure_tests =
+  "adventure"
+  >::: [
+         (* ---- JSON parser ---- *)
+         ( "json parses object/array/string" >:: fun _ ->
+           let open Adventure.Json in
+           let j = from_string {|{ "a": [1, "two", true, null], "b": 3 }|} in
+           assert_equal (Int 3) (member "b" j);
+           match member "a" j with
+           | List [ Int 1; String "two"; Bool true; Null ] -> ()
+           | _ -> assert_failure "unexpected array parse" );
+         ( "json rejects trailing junk" >:: fun _ ->
+           assert_raises (Adventure.Json.Json_error "trailing characters after JSON")
+             (fun () -> ignore (Adventure.Json.from_string "1 2")) );
+         (* ---- adventure queries ---- *)
+         ( "start_room / room_ids" >:: fun _ ->
+           let adv = Adventure.from_string ho_plaza_json in
+           assert_equal "ho plaza" (Adventure.start_room adv);
+           assert_equal [ "health"; "ho plaza"; "top"; "tower" ] (Adventure.room_ids adv) );
+         ( "description / exits / next_room" >:: fun _ ->
+           let adv = Adventure.from_string ho_plaza_json in
+           assert_equal "Cornell Health." (Adventure.description adv "health");
+           assert_equal [ "climb"; "north" ] (Adventure.exits adv "tower");
+           assert_equal "top" (Adventure.next_room adv "tower" "climb");
+           assert_equal [ "ho plaza"; "top" ] (Adventure.next_rooms adv "tower") );
+         ( "unknown room / exit raise" >:: fun _ ->
+           let adv = Adventure.from_string ho_plaza_json in
+           assert_raises (Adventure.UnknownRoom "nope") (fun () ->
+               ignore (Adventure.description adv "nope"));
+           assert_raises (Adventure.UnknownExit "up") (fun () ->
+               ignore (Adventure.next_room adv "tower" "up")) );
+         (* ---- command parsing ---- *)
+         ( "command parse go/quit" >:: fun _ ->
+           let open Adventure.Command in
+           assert_equal (Go [ "clock"; "tower" ]) (parse "  go   clock   tower ");
+           assert_equal Quit (parse "quit") );
+         ( "command empty/malformed" >:: fun _ ->
+           let open Adventure.Command in
+           assert_raises Empty (fun () -> parse "    ");
+           assert_raises Malformed (fun () -> parse "go");
+           assert_raises Malformed (fun () -> parse "quit now");
+           assert_raises Malformed (fun () -> parse "fly north") );
+         (* ---- state: purely functional movement ---- *)
+         ( "state init & legal move" >:: fun _ ->
+           let open Adventure in
+           let adv = from_string ho_plaza_json in
+           let st = State.init_state adv in
+           assert_equal "ho plaza" (State.current_room_id st);
+           match State.go "south" adv st with
+           | State.Legal st' ->
+               assert_equal "tower" (State.current_room_id st');
+               assert_equal [ "ho plaza"; "tower" ] (State.visited st');
+               (* original state is unchanged: purely functional *)
+               assert_equal "ho plaza" (State.current_room_id st)
+           | State.Illegal -> assert_failure "expected a legal move" );
+         ( "state illegal move" >:: fun _ ->
+           let open Adventure in
+           let adv = from_string ho_plaza_json in
+           let st = State.init_state adv in
+           match State.go "climb" adv st with
+           | State.Illegal -> ()
+           | State.Legal _ -> assert_failure "climb is not an exit of ho plaza" );
+         ( "visited dedups on revisit" >:: fun _ ->
+           let open Adventure in
+           let adv = from_string ho_plaza_json in
+           let walk st exit =
+             match State.go exit adv st with State.Legal s -> s | State.Illegal -> st
+           in
+           let st = State.init_state adv in
+           let st = walk st "south" in   (* tower *)
+           let st = walk st "north" in   (* back to ho plaza *)
+           let st = walk st "south" in   (* tower again *)
+           assert_equal [ "ho plaza"; "tower" ] (State.visited st) );
+       ]
+
+(* ===================================================================== *)
+(* A3/A6 — search engine (inverted index, boolean queries)              *)
+(* ===================================================================== *)
+
+let search_tests =
+  let open Search.Engine in
+  "search"
+  >::: [
+         ( "tokenizer lowercases & splits" >:: fun _ ->
+           assert_equal [ "the"; "quick"; "brown"; "fox" ] (words "The, Quick! BROWN  fox.") );
+         ( "AND query" >:: fun _ ->
+           let idx =
+             ListEngine.(empty
+               |> add_doc "d1" "the quick brown fox"
+               |> add_doc "d2" "the lazy brown dog"
+               |> add_doc "d3" "quick foxes")
+           in
+           assert_equal [ "d1" ] (ListEngine.and_not [ "brown"; "quick" ] [] idx);
+           assert_equal [ "d1"; "d2" ] (ListEngine.and_not [ "the" ] [] idx) );
+         ( "AND ... NOT query" >:: fun _ ->
+           let idx =
+             ListEngine.(empty
+               |> add_doc "d1" "the quick brown fox"
+               |> add_doc "d2" "the lazy brown dog")
+           in
+           assert_equal [ "d1" ] (ListEngine.and_not [ "brown" ] [ "lazy" ] idx) );
+         ( "OR query" >:: fun _ ->
+           let idx =
+             ListEngine.(empty
+               |> add_doc "d1" "cats"
+               |> add_doc "d2" "dogs"
+               |> add_doc "d3" "birds")
+           in
+           assert_equal [ "d1"; "d2" ] (ListEngine.or_not [ "cats"; "dogs" ] [] idx) );
+         ( "case-insensitive lookup" >:: fun _ ->
+           let idx = ListEngine.(empty |> add_doc "d1" "Hello World") in
+           assert_equal [ "d1" ] (ListEngine.and_not [ "HELLO" ] [] idx) );
+         ( "list & tree engines agree" >:: fun _ ->
+           let docs =
+             [ ("d1", "the quick brown fox jumps");
+               ("d2", "the lazy brown dog sleeps");
+               ("d3", "quick brown foxes are quick");
+               ("d4", "sleepy dogs and lazy cats") ]
+           in
+           let li = List.fold_left (fun i (id, t) -> ListEngine.add_doc id t i) ListEngine.empty docs in
+           let ti = List.fold_left (fun i (id, t) -> TreeEngine.add_doc id t i) TreeEngine.empty docs in
+           let queries =
+             [ ([ "brown" ], []); ([ "quick"; "brown" ], []); ([ "the" ], [ "lazy" ]);
+               ([ "brown"; "quick" ], [ "fox" ]) ]
+           in
+           List.iter
+             (fun (ands, nots) ->
+               assert_equal
+                 ~msg:(String.concat "," ands)
+                 (ListEngine.and_not ands nots li)
+                 (TreeEngine.and_not ands nots ti))
+             queries;
+           assert_equal
+             (ListEngine.or_not [ "cats"; "fox" ] [] li)
+             (TreeEngine.or_not [ "cats"; "fox" ] [] ti) );
+       ]
+
 let suite =
   "cs3110"
   >::: [
          basics_tests; data_tests; hop_tests; modules_tests; mut_tests; ds_tests;
-         interp_tests;
+         interp_tests; concurrency_tests; correctness_tests; adventure_tests;
+         search_tests;
        ]
 
 let () = run_test_tt_main suite
