@@ -35,7 +35,7 @@ Everything is built with **dune** and verified by an **OUnit2** suite. To keep t
 whole project buildable with only the standard library, the JSON reader used by the
 adventure engine is hand-written rather than pulling in Yojson.
 
-## Results (measured on Windows 11, OCaml 5.2.0 native, `dune test`)
+## Results (measured on WSL2 Ubuntu 24.04, OCaml 4.14.1, dune 3.24.0, `dune test`)
 
 The full OUnit2 suite passes. See [`results/dune-test.txt`](results/dune-test.txt) for
 the captured run, [`results/simpl.txt`](results/simpl.txt) for interpreter output, and
@@ -55,7 +55,11 @@ the captured run, [`results/simpl.txt`](results/simpl.txt) for interpreter outpu
 | A2 Adventure | JSON world, command, functional state | tests pass |
 | A3/A6 Search | inverted index, boolean queries | tests pass |
 
-<!-- TEST_SUMMARY -->
+**Measured:** `dune test` → `Ran: 178 tests in: 1.95 seconds. OK` (OCaml 4.14.1, dune 3.24.0).
+All 178 OUnit2 assertions across every chapter library and both assignments pass. The
+interpreter, search engine, and adventure demos were run and their real output captured
+(see [`results/simpl.txt`](results/simpl.txt), [`results/search.txt`](results/search.txt),
+[`results/adventure.txt`](results/adventure.txt)).
 
 ## Implemented components
 
@@ -95,10 +99,11 @@ cornell-cs3110-ocaml/
 
 ## How to run
 
-Requires an OCaml switch with `dune` and `ounit2` (OCaml 5.x recommended):
+Requires an OCaml switch with `dune` and `ounit2` (any OCaml 4.14+ or 5.x; verified on
+4.14.1). On Linux/macOS/WSL:
 
 ```bash
-opam switch create cs3110 ocaml-base-compiler.5.2.0
+opam switch create cs3110 ocaml-base-compiler.5.2.0   # or: opam switch create cs3110 ocaml-system
 eval $(opam env --switch=cs3110)
 opam install -y dune ounit2
 
@@ -118,9 +123,10 @@ dune exec bin/search_demo.exe
 
 ## Verification
 
-Verified on this machine (Windows 11, OCaml 5.2.0 built natively via opam) by running
-the project's own OUnit2 suite with `dune test`. Every chapter library and both
-assignments are exercised; the interpreter is checked by confirming its small-step and
+Verified on this machine (WSL2 Ubuntu 24.04, OCaml 4.14.1, dune 3.24.0) by running the
+project's own OUnit2 suite with `dune test` — **178 tests, all passing, in ~2s**. Every
+chapter library and both assignments are exercised; the interpreter is checked by
+confirming its small-step and
 big-step semantics agree, the search engine by confirming its list- and tree-backed
 indices return identical results (differential testing), and the batched queue by
 differential testing against the simple queue plus a representation-invariant check.
@@ -128,8 +134,8 @@ Captured output lives in [`results/`](results/).
 
 ## Tech stack
 
-OCaml 5.2, [dune](https://dune.build/) build system, [OUnit2](https://opam.ocaml.org/packages/ounit2/)
-for testing. No third-party libraries beyond the test framework — the JSON reader,
+OCaml (verified on 4.14.1; builds on 4.14+/5.x), [dune](https://dune.build/) build
+system, [OUnit2](https://opam.ocaml.org/packages/ounit2/) for testing. No third-party libraries beyond the test framework — the JSON reader,
 lexer, and parser are all hand-written.
 
 ## Key ideas / what I learned
